@@ -2,117 +2,135 @@ import React, { useState } from "react";
 import { Link } from "react-router-dom";
 import Logo from "../../components/Logo";
 
-function ForgotPasswordPage() {
-  const [email, setEmail] = useState("");
-  const [submitted, setSubmitted] = useState(false);
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
+const API_BASE = (import.meta.env.VITE_API_URL || "").replace(/\/+$/, "");
 
-  const apiUrl = import.meta.env.VITE_API_URL || "";
+export default function ForgotPasswordPage() {
+  const [email, setEmail] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
-    setSubmitted(false);
+    setMessage("");
 
-    if (!email.trim()) {
-      setError("Please enter your account email address.");
+    const cleanEmail = email.trim();
+    if (!cleanEmail) {
+      setError("Tafadhali weka barua pepe yako.");
       return;
     }
 
     setLoading(true);
     try {
-      if (apiUrl) {
-        await fetch(`${apiUrl}/auth/forgot-password`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email: email.trim() }),
-        });
+      const endpoint = API_BASE
+        ? `${API_BASE}/api/auth/forgot-password`
+        : "/api/auth/forgot-password";
+
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: cleanEmail }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        setError(
+          data.message || "Imeshindikana kutuma maombi ya kubadili nenosiri."
+        );
+        return;
       }
-      setSubmitted(true);
+
+      setMessage(
+        data.message ||
+          "Kama barua pepe imesajiliwa, maelekezo ya kuweka nenosiri jipya yametumwa."
+      );
+      setEmail("");
     } catch {
-      setError("Unable to send reset request right now. Please try again.");
+      setError(
+        "Hitilafu ya mtandao au server haikupatikana. Jaribu tena baadaye."
+      );
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-between">
-      <header className="border-b border-slate-800/80">
-        <div className="max-w-5xl mx-auto px-6 h-16 flex items-center justify-between">
-          <Link to="/">
-            <Logo />
+    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col justify-center px-4 py-12">
+      <div className="w-full max-w-md mx-auto rounded-2xl border border-slate-200 bg-white p-7 shadow-sm space-y-6">
+        <div className="space-y-3">
+          <Link to="/" className="inline-flex">
+            <Logo size="md" variant="dark" />
           </Link>
+
+          <div className="space-y-1">
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+              Forgot Password
+            </h1>
+            <p className="text-sm text-slate-600">
+              Weka barua pepe ya akaunti yako ya ZenFlow ili kupokea kiungo au
+              maelekezo ya kuweka nenosiri jipya.
+            </p>
+          </div>
+        </div>
+
+        {error && (
+          <div
+            role="alert"
+            className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700"
+          >
+            {error}
+          </div>
+        )}
+
+        {message && (
+          <div
+            role="status"
+            className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-800"
+          >
+            {message}
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="space-y-1.5">
+            <label
+              htmlFor="forgot-email"
+              className="block text-sm font-medium text-slate-700"
+            >
+              Email Address
+            </label>
+            <input
+              id="forgot-email"
+              type="email"
+              required
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="name@example.com"
+              className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#3B6EA5] focus:outline-none"
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full rounded-lg bg-[#3B6EA5] hover:bg-[#2F5B8A] disabled:opacity-60 px-4 py-2.5 text-sm font-semibold text-white transition cursor-pointer"
+          >
+            {loading ? "Inatuma..." : "Send Reset Instructions"}
+          </button>
+        </form>
+
+        <div className="pt-2 border-t border-slate-100 text-center text-sm">
           <Link
             to="/login"
-            className="text-sm font-medium text-slate-300 hover:text-white transition-colors"
+            className="font-medium text-[#3B6EA5] hover:underline"
           >
             Back to Sign In
           </Link>
         </div>
-      </header>
-
-      <main className="flex-1 flex items-center justify-center px-6 py-12">
-        <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900/80 p-8 space-y-6 shadow-xl">
-          <div className="space-y-1.5">
-            <h1 className="text-2xl font-bold tracking-tight text-white">
-              Reset your password
-            </h1>
-            <p className="text-sm text-slate-400">
-              Enter the email linked to your ZenFlow workspace to receive reset
-              instructions.
-            </p>
-          </div>
-
-          {error && (
-            <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-300">
-              {error}
-            </div>
-          )}
-
-          {submitted && (
-            <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-300">
-              If an account exists for {email}, password reset instructions have
-              been sent.
-            </div>
-          )}
-
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="space-y-1.5">
-              <label
-                htmlFor="reset-email"
-                className="block text-sm font-medium text-slate-200"
-              >
-                Email address
-              </label>
-              <input
-                id="reset-email"
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="name@company.com"
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 px-4 py-2.5 text-sm font-semibold text-white transition-colors"
-            >
-              {loading ? "Sending..." : "Send Reset Link"}
-            </button>
-          </form>
-        </div>
-      </main>
-
-      <footer className="border-t border-slate-800/80 py-5 text-center text-xs text-slate-500">
-        ZenFlow Workspace
-      </footer>
+      </div>
     </div>
   );
 }
-
-export default ForgotPasswordPage;
