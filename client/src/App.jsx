@@ -7,9 +7,9 @@ import {
 import { api, setStoredToken } from './services/Api';
 import DashboardLayout from './layouts/DashboardLayout';
 
-import WelcomePage from './pages/auth/WelcomePage';
-import LoginPage from './pages/auth/LoginPage';
-import RegisterPage from './pages/auth/RegisterPage';
+import WelcomePage from './pages/Auth/WelcomePage';
+import LoginPage from './pages/Auth/LoginPage';
+import RegisterPage from './pages/Auth/RegisterPage';
 import ForgotPasswordPage from './pages/Auth/ForgotPasswordPage';
 
 import DashboardPage from './pages/workspace/DashboardPage';
