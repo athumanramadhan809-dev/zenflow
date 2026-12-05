@@ -1,10 +1,20 @@
 import React, { useState } from "react";
-import { Link } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import Logo from "../../components/Logo";
 
 const API_BASE = (import.meta.env.VITE_API_URL || "").replace(/\/+$/, "");
 
 export default function ForgotPasswordPage() {
+  const navigate = useNavigate();
+
+const handleBackToLogin = (e) => {
+  e.preventDefault();
+  try {
+    navigate("/login", { replace: false });
+  } catch {
+    window.location.assign("/login");
+  }
+};
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -122,14 +132,15 @@ export default function ForgotPasswordPage() {
           </button>
         </form>
 
-        <div className="pt-2 border-t border-slate-100 text-center text-sm">
-          <Link
-            to="/LoginPage"
-            className="font-medium text-[#3B6EA5] hover:underline"
-          >
-            Back to Sign In
-          </Link>
-        </div>
+          <div className="pt-2 border-t border-slate-100 text-center text-sm">
+  <button
+    type="button"
+    onClick={handleBackToLogin}
+    className="font-medium text-[#3B6EA5] hover:underline cursor-pointer"
+  >
+    Back to Sign In
+  </button>
+</div>
       </div>
     </div>
   );
