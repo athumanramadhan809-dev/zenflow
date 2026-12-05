@@ -124,7 +124,7 @@ export default function ForgotPasswordPage() {
 
         <div className="pt-2 border-t border-slate-100 text-center text-sm">
           <Link
-            to="/login"
+            to="/LoginPage"
             className="font-medium text-[#3B6EA5] hover:underline"
           >
             Back to Sign In
