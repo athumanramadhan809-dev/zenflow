@@ -21,4 +21,4 @@ const roleSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-module.exports = mongoose.model('Role', roleSchema);
+export default mongoose.model("Role", roleSchema);
