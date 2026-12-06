@@ -1,6 +1,6 @@
 import React, { useState } from "react";
-import Logo from "../components/Logo";
-import { buildApiUrl } from "../config/api";
+import Logo from "../../components/Logo";
+import { buildApiUrl } from "../../config/api";
 
 export default function ForgotPasswordPage({ onBackToLogin }) {
   const [email, setEmail] = useState("");
