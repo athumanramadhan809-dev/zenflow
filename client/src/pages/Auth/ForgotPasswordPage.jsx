@@ -1,49 +1,20 @@
 import React, { useState } from "react";
-import { useNavigate } from "react-router-dom";
-import Logo from "../../components/Logo";
-
-const RAW_API_BASE =
-  typeof import.meta !== "undefined" && import.meta.env?.VITE_API_URL
-    ? String(import.meta.env.VITE_API_URL)
-    : "";
-
-const API_BASE = RAW_API_BASE.trim().replace(/\/+$/, "");
+import Logo from "../components/Logo";
+import { buildApiUrl } from "../config/api";
 
 export default function ForgotPasswordPage({ onBackToLogin }) {
-  const navigate = useNavigate();
-
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
   const handleBackToLogin = (e) => {
-    if (e && typeof e.preventDefault === "function") {
-      e.preventDefault();
-    }
-
+    if (e && typeof e.preventDefault === "function") e.preventDefault();
     if (typeof onBackToLogin === "function") {
       onBackToLogin();
       return;
     }
-
-    try {
-      navigate("/login");
-    } catch {
-      window.location.assign("/login");
-    }
-  };
-
-  const handleGoHome = (e) => {
-    if (e && typeof e.preventDefault === "function") {
-      e.preventDefault();
-    }
-
-    try {
-      navigate("/");
-    } catch {
-      window.location.assign("/");
-    }
+    window.location.assign("/login");
   };
 
   const handleSubmit = async (e) => {
@@ -58,43 +29,27 @@ export default function ForgotPasswordPage({ onBackToLogin }) {
     }
 
     setLoading(true);
-
     try {
-      const endpoint = API_BASE
-        ? `${API_BASE}/api/auth/forgot-password`
-        : "/api/auth/forgot-password";
-
-      const response = await fetch(endpoint, {
+      const response = await fetch(buildApiUrl("/api/auth/forgot-password"), {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: cleanEmail }),
       });
 
-      let data = {};
-      try {
-        data = await response.json();
-      } catch {
-        data = {};
-      }
+      const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
-        setError(
-          data.message || "Unable to send reset instructions. Please try again."
-        );
+        setError(data.message || "Unable to send reset instructions.");
         return;
       }
 
       setMessage(
         data.message ||
-          "If an account exists for that email, password reset instructions have been sent."
+          "If an account exists for that email, reset instructions have been sent."
       );
       setEmail("");
     } catch {
-      setError(
-        "Unable to reach the server. Please check your connection and try again."
-      );
+      setError("Unable to reach the server. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -103,40 +58,29 @@ export default function ForgotPasswordPage({ onBackToLogin }) {
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col justify-center px-4 py-12">
       <div className="w-full max-w-md mx-auto rounded-2xl border border-slate-200 bg-white p-7 shadow-sm space-y-6">
-        <div className="space-y-3">
-          <button
-            type="button"
-            onClick={handleGoHome}
-            className="inline-flex items-center cursor-pointer"
-          >
-            <Logo size="md" variant="dark" />
-          </button>
+        <button
+          type="button"
+          onClick={() => window.location.assign("/")}
+          className="inline-flex items-center cursor-pointer"
+        >
+          <Logo size="md" variant="dark" />
+        </button>
 
-          <div className="space-y-1">
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-              Forgot Password
-            </h1>
-            <p className="text-sm text-slate-600">
-              Enter the email address for your ZenFlow account and we will send
-              you instructions to reset your password.
-            </p>
-          </div>
+        <div className="space-y-1">
+          <h1 className="text-2xl font-bold tracking-tight">Forgot Password</h1>
+          <p className="text-sm text-slate-600">
+            Enter your account email to receive password reset instructions.
+          </p>
         </div>
 
         {error && (
-          <div
-            role="alert"
-            className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700"
-          >
+          <div className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
             {error}
           </div>
         )}
 
         {message && (
-          <div
-            role="status"
-            className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-800"
-          >
+          <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-800">
             {message}
           </div>
         )}
@@ -144,21 +88,19 @@ export default function ForgotPasswordPage({ onBackToLogin }) {
         <form onSubmit={handleSubmit} className="space-y-4" noValidate>
           <div className="space-y-1.5">
             <label
-              htmlFor="forgot-password-email"
+              htmlFor="forgot-email"
               className="block text-sm font-medium text-slate-700"
             >
               Email Address
             </label>
             <input
-              id="forgot-password-email"
-              name="email"
+              id="forgot-email"
               type="email"
               required
-              autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="name@example.com"
-              className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#3B6EA5] focus:outline-none"
+              className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:border-[#3B6EA5] focus:outline-none"
             />
           </div>
 

@@ -1,67 +1,97 @@
-require('dotenv').config();
-const express = require('express');
-const cors = require('cors');
-const connectDB = require('./config/db');
+import express from "express";
+import mongoose from "mongoose";
+import cors from "cors";
+import dotenv from "dotenv";
 
-const authRoutes = require('./routes/authRoutes');
-const projectRoutes = require('./routes/projectRoutes');
-const taskRoutes = require('./routes/taskRoutes');
-const userRoutes = require('./routes/userRoutes');
-const roleRoutes = require('./routes/roleRoutes');
-const notificationRoutes = require('./routes/notificationRoutes');
-const chatRoutes = require('./routes/chatRoutes');
+dotenv.config();
 
 const app = express();
+const PORT = process.env.PORT || 10000;
 
 const allowedOrigins = [
-  'http://localhost:5173',
-  'http://127.0.0.1:5173',
+  "http://localhost:5173",
+  "http://localhost:3000",
   process.env.CLIENT_URL,
-].filter(Boolean);
+  process.env.FRONTEND_URL,
+]
+  .filter(Boolean)
+  .map((url) => url.trim().replace(/\/+$/, ""));
 
-app.use(
-  cors({
-    origin(origin, callback) {
-      // Allow requests with no origin (e.g. mobile apps, curl, server-to-server)
-      if (!origin || allowedOrigins.includes(origin)) {
-        return callback(null, true);
-      }
-      return callback(new Error('Not allowed by CORS'));
-    },
-    credentials: true,
-  })
-);
+const corsOptions = {
+  origin(origin, callback) {
+    // Ruhusu maombi yasiyo na origin (mfano health checks, Postman, server-to-server)
+    if (!origin) {
+      return callback(null, true);
+    }
 
-app.use(express.json({ limit: '5mb' }));
+    const cleanOrigin = origin.trim().replace(/\/+$/, "");
+    const isVercelPreview = /^https:\/\/[a-zA-Z0-9-]+\.vercel\.app$/.test(
+      cleanOrigin
+    );
 
-app.get('/api/health', (req, res) => {
-  res.status(200).json({ status: 'ok', service: 'zenflow-api' });
-});
+    if (allowedOrigins.includes(cleanOrigin) || isVercelPreview) {
+      return callback(null, true);
+    }
 
-app.use('/api/auth', authRoutes);
-app.use('/api/projects', projectRoutes);
-app.use('/api/tasks', taskRoutes);
-app.use('/api/users', userRoutes);
-app.use('/api/roles', roleRoutes);
-app.use('/api/notifications', notificationRoutes);
-app.use('/api/chat', chatRoutes);
+    const corsError = new Error(`Not allowed by CORS: ${cleanOrigin}`);
+    corsError.statusCode = 403;
+    return callback(corsError);
+  },
+  credentials: true,
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "Authorization"],
+};
 
-app.use((err, req, res, next) => {
-  console.error('Unhandled error:', err);
-  res.status(500).json({
-    message: 'Something went wrong while processing your request.',
+app.use(cors(corsOptions));
+app.options("*", cors(corsOptions));
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+
+// Route ya kuangalia kama server ipo hewani
+app.get("/", (req, res) => {
+  res.status(200).json({
+    status: "ok",
+    service: "zenflow-api",
+    message: "ZenFlow API is running",
   });
 });
 
-const PORT = process.env.PORT || 5000;
 
-connectDB()
-  .then(() => {
+app.use((req, res) => {
+  res.status(404).json({
+    message: `Route not found: ${req.method} ${req.originalUrl}`,
+  });
+});
+
+
+app.use((err, req, res, next) => {
+  const statusCode = err.statusCode || err.status || 500;
+  console.error("Server error:", err.message);
+
+  res.status(statusCode).json({
+    message: err.message || "Internal server error",
+  });
+});
+
+async function startServer() {
+  const mongoUri = process.env.MONGO_URI || process.env.MONGODB_URI;
+
+  if (!mongoUri) {
+    console.error("Missing MONGO_URI environment variable");
+    process.exit(1);
+  }
+
+  try {
+    await mongoose.connect(mongoUri);
+    console.log(`Connected to MongoDB: ${mongoose.connection.name}`);
+
     app.listen(PORT, () => {
       console.log(`ZenFlow server running on port ${PORT}`);
     });
-  })
-  .catch((err) => {
-    console.error('Database connection failed:', err.message);
+  } catch (error) {
+    console.error("MongoDB connection failed:", error.message);
     process.exit(1);
-  });
+  }
+}
+
+startServer();
