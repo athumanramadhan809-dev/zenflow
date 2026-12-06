@@ -1,304 +1,242 @@
-const express = require('express');
-const crypto = require('crypto');
-const bcrypt = require('bcryptjs');
-const jwt = require('jsonwebtoken');
-const User = require('../models/User');
+import express from "express";
+import bcrypt from "bcryptjs";
+import jwt from "jsonwebtoken";
+import crypto from "crypto";
+import User from "../models/User.js";
 
 const router = express.Router();
 
-const JWT_SECRET = process.env.JWT_SECRET || 'zenflow-dev-secret-change-in-prod';
-const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '7d';
-
-function signToken(userId) {
-  return jwt.sign({ id: userId }, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
+function signToken(user) {
+  const secret = process.env.JWT_SECRET;
+  if (!secret) {
+    throw new Error("Missing JWT_SECRET environment variable");
+  }
+  return jwt.sign(
+    { id: user._id, email: user.email, role: user.role },
+    secret,
+    { expiresIn: "7d" }
+  );
 }
 
-function formatUserResponse(user) {
-  return {
-    id: user._id,
-    _id: user._id,
-    fullName: user.fullName,
-    email: user.email,
-    role: user.role || 'Member',
-    phone: user.phone || '',
-    location: user.location || '',
-    gender: user.gender || 'Unspecified',
-    avatar: user.avatar || '',
-    skills: Array.isArray(user.skills) ? user.skills : [],
-    isActive: user.isActive !== false,
-  };
+function getFrontendUrl() {
+  const raw =
+    process.env.CLIENT_URL ||
+    process.env.FRONTEND_URL ||
+    "http://localhost:5173";
+  return raw.trim().replace(/\/+$/, "");
 }
 
 // POST /api/auth/register
-router.post('/register', async (req, res) => {
+router.post("/register", async (req, res, next) => {
   try {
-    const { fullName, email, password, role } = req.body;
+    const { fullName, name, email, password, role } = req.body;
+    const displayName = (fullName || name || "").trim();
+    const cleanEmail = (email || "").trim().toLowerCase();
 
-    if (
-      !fullName ||
-      !String(fullName).trim() ||
-      !email ||
-      !String(email).trim() ||
-      !password
-    ) {
+    if (!displayName || !cleanEmail || !password) {
       return res
         .status(400)
-        .json({ message: 'Full name, email, and password are required.' });
+        .json({ message: "Full name, email, and password are required." });
     }
 
-    if (String(password).length < 6) {
-      return res
-        .status(400)
-        .json({ message: 'Password must be at least 6 characters.' });
-    }
-
-    const normalizedEmail = String(email).trim().toLowerCase();
-    const existing = await User.findOne({ email: normalizedEmail });
-
-    if (existing) {
+    const existingUser = await User.findOne({ email: cleanEmail });
+    if (existingUser) {
       return res
         .status(409)
-        .json({ message: 'An account with this email already exists.' });
+        .json({ message: "An account with this email already exists." });
     }
 
-    const hashedPassword = await bcrypt.hash(String(password), 10);
-    const assignedRole = ['Admin', 'Project Manager', 'Member'].includes(role)
-      ? role
-      : 'Member';
-
-    const created = await User.create({
-      fullName: String(fullName).trim(),
-      email: normalizedEmail,
+    const hashedPassword = await bcrypt.hash(password, 10);
+    const user = await User.create({
+      fullName: displayName,
+      email: cleanEmail,
       password: hashedPassword,
-      role: assignedRole,
-      isActive: true,
+      role: role || "Member",
     });
 
-    const token = signToken(created._id);
+    const token = signToken(user);
 
     return res.status(201).json({
-      message: 'Account created successfully.',
+      message: "Account created successfully.",
       token,
-      user: formatUserResponse(created),
+      user: {
+        id: user._id,
+        fullName: user.fullName,
+        email: user.email,
+        role: user.role,
+      },
     });
   } catch (err) {
-    console.error('Register error:', err);
-    return res.status(503).json({
-      message: 'Unable to complete registration right now. Please try again.',
-    });
+    next(err);
   }
 });
 
 // POST /api/auth/login
-router.post('/login', async (req, res) => {
+router.post("/login", async (req, res, next) => {
   try {
-    const { email, password } = req.body;
+    const cleanEmail = (req.body.email || "").trim().toLowerCase();
+    const password = req.body.password || "";
 
-    if (!email || !String(email).trim() || !password) {
+    if (!cleanEmail || !password) {
       return res
         .status(400)
-        .json({ message: 'Email and password are required.' });
+        .json({ message: "Email and password are required." });
     }
 
-    const normalizedEmail = String(email).trim().toLowerCase();
-    const user = await User.findOne({ email: normalizedEmail });
-
-    if (!user) {
-      return res.status(401).json({ message: 'Invalid email or password.' });
-    }
-
-    if (user.isActive === false) {
+    const user = await User.findOne({ email: cleanEmail });
+    if (!user || !user.password) {
       return res
-        .status(403)
-        .json({ message: 'This account is inactive. Contact an administrator.' });
+        .status(401)
+        .json({ message: "Invalid email or password." });
     }
 
-    const isMatch = await bcrypt.compare(String(password), user.password);
+    const isMatch = await bcrypt.compare(password, user.password);
     if (!isMatch) {
-      return res.status(401).json({ message: 'Invalid email or password.' });
+      return res
+        .status(401)
+        .json({ message: "Invalid email or password." });
     }
 
-    const token = signToken(user._id);
+    const token = signToken(user);
 
     return res.status(200).json({
-      message: 'Signed in successfully.',
+      message: "Signed in successfully.",
       token,
-      user: formatUserResponse(user),
+      user: {
+        id: user._id,
+        fullName: user.fullName,
+        email: user.email,
+        role: user.role,
+      },
     });
   } catch (err) {
-    console.error('Login error:', err);
-    return res.status(503).json({
-      message: 'Authentication service is temporarily unavailable. Please try again.',
-    });
+    next(err);
   }
 });
 
-// POST /api/auth/google
-router.post('/google', async (req, res) => {
+// POST /api/auth/forgot-password
+router.post("/forgot-password", async (req, res, next) => {
   try {
-    const { idToken } = req.body;
-    if (!idToken) {
-      return res.status(400).json({ message: 'Google token is required.' });
-    }
-
-    const googleRes = await fetch(
-      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`
-    );
-
-    if (!googleRes.ok) {
-      return res
-        .status(401)
-        .json({ message: 'Invalid or expired Google sign-in token.' });
-    }
-
-    const payload = await googleRes.json();
-
-    const expectedClientId = process.env.GOOGLE_CLIENT_ID;
-    if (expectedClientId && payload.aud !== expectedClientId) {
-      return res
-        .status(401)
-        .json({ message: 'Google client ID mismatch.' });
-    }
-
-    const email = String(payload.email || '').trim().toLowerCase();
-    if (!email) {
+    const cleanEmail = (req.body.email || "").trim().toLowerCase();
+    if (!cleanEmail) {
       return res
         .status(400)
-        .json({ message: 'Google account email not found.' });
+        .json({ message: "Please provide a valid email address." });
     }
 
-    let user = await User.findOne({ email });
+    const user = await User.findOne({ email: cleanEmail });
+    if (user) {
+      const resetToken = crypto.randomBytes(32).toString("hex");
+      const hashedToken = crypto
+        .createHash("sha256")
+        .update(resetToken)
+        .digest("hex");
 
-    if (!user) {
-      const randomPassword = await bcrypt.hash(
-        `google_${Date.now()}_${Math.random()}`,
-        10
-      );
-      user = await User.create({
-        fullName: payload.name || email.split('@')[0],
-        email,
-        password: randomPassword,
-        role: 'Member',
-        avatar: payload.picture || '',
-        isActive: true,
-      });
-    } else if (!user.avatar && payload.picture) {
-      user.avatar = payload.picture;
+      user.resetPasswordToken = hashedToken;
+      user.resetPasswordExpires = Date.now() + 1000 * 60 * 30; // dakika 30
       await user.save();
+
+      // Unaweza kutuma link ya `${getFrontendUrl()}/reset-password?token=${resetToken}` kupitia email service yako
     }
-
-    if (user.isActive === false) {
-      return res
-        .status(403)
-        .json({ message: 'This account is inactive. Contact an administrator.' });
-    }
-
-    const token = signToken(user._id);
-
-    return res.status(200).json({
-      message: 'Signed in with Google.',
-      token,
-      user: formatUserResponse(user),
-    });
-  } catch (err) {
-    console.error('Google auth error:', err);
-    return res.status(503).json({
-      message: 'Google sign-in is temporarily unavailable. Please try again.',
-    });
-  }
-});
-
-// POST /api/auth/forgot-password - Generates reset code and stores hash + expiry in MongoDB
-router.post('/forgot-password', async (req, res) => {
-  try {
-    const { email } = req.body;
-    if (!email || !String(email).trim()) {
-      return res.status(400).json({ message: 'Email address is required.' });
-    }
-
-    const normalizedEmail = String(email).trim().toLowerCase();
-    const user = await User.findOne({ email: normalizedEmail });
-
-    // Return uniform response so non-existent emails cannot be enumerated
-    if (!user) {
-      return res.status(200).json({
-        message: 'If an account exists with that email, a reset code has been generated.',
-      });
-    }
-
-    const resetCode = String(crypto.randomInt(100000, 999999));
-    const hashedToken = crypto
-      .createHash('sha256')
-      .update(resetCode)
-      .digest('hex');
-
-    user.resetPasswordToken = hashedToken;
-    user.resetPasswordExpires = new Date(Date.now() + 15 * 60 * 1000); // 15 minutes
-    await user.save();
-
-    console.log(`[ZenFlow Password Reset] Email: ${normalizedEmail} | Code: ${resetCode}`);
 
     return res.status(200).json({
       message:
-        'Password reset code generated (valid for 15 minutes). Check server console in local dev or your email provider.',
+        "If an account exists for that email, password reset instructions have been sent.",
     });
   } catch (err) {
-    console.error('Forgot password error:', err);
-    return res.status(503).json({
-      message: 'Unable to process password reset request right now.',
-    });
+    next(err);
   }
 });
 
-// POST /api/auth/reset-password - Verifies reset code and updates password
-router.post('/reset-password', async (req, res) => {
+// GET /api/auth/google -> Inaelekeza mtumiaji Google OAuth
+router.get("/google", (req, res) => {
+  const clientId = process.env.GOOGLE_CLIENT_ID;
+  const redirectUri =
+    process.env.GOOGLE_CALLBACK_URL ||
+    "https://zenflow-api-rnuv.onrender.com/api/auth/google/callback";
+
+  if (!clientId) {
+    return res
+      .status(500)
+      .json({ message: "Missing GOOGLE_CLIENT_ID on server." });
+  }
+
+  const params = new URLSearchParams({
+    client_id: clientId,
+    redirect_uri: redirectUri,
+    response_type: "code",
+    scope: "openid email profile",
+    access_type: "offline",
+    prompt: "consent",
+  });
+
+  return res.redirect(
+    `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`
+  );
+});
+
+// GET /api/auth/google/callback -> Inapokea code kutoka Google na kumrudisha kwenye Vercel
+router.get("/google/callback", async (req, res, next) => {
   try {
-    const { email, code, newPassword } = req.body;
+    const { code } = req.query;
+    const frontendUrl = getFrontendUrl();
 
-    if (!email || !code || !newPassword) {
-      return res.status(400).json({
-        message: 'Email, reset code, and new password are required.',
-      });
+    if (!code) {
+      return res.redirect(`${frontendUrl}/login?error=missing_google_code`);
     }
 
-    if (String(newPassword).length < 6) {
-      return res.status(400).json({
-        message: 'New password must be at least 6 characters.',
-      });
-    }
+    const redirectUri =
+      process.env.GOOGLE_CALLBACK_URL ||
+      "https://zenflow-api-rnuv.onrender.com/api/auth/google/callback";
 
-    const normalizedEmail = String(email).trim().toLowerCase();
-    const hashedToken = crypto
-      .createHash('sha256')
-      .update(String(code).trim())
-      .digest('hex');
-
-    const user = await User.findOne({
-      email: normalizedEmail,
-      resetPasswordToken: hashedToken,
-      resetPasswordExpires: { $gt: new Date() },
+    const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        code: String(code),
+        client_id: process.env.GOOGLE_CLIENT_ID || "",
+        client_secret: process.env.GOOGLE_CLIENT_SECRET || "",
+        redirect_uri: redirectUri,
+        grant_type: "authorization_code",
+      }),
     });
 
+    const tokenData = await tokenRes.json();
+    if (!tokenRes.ok || !tokenData.access_token) {
+      return res.redirect(`${frontendUrl}/login?error=google_token_failed`);
+    }
+
+    const profileRes = await fetch(
+      "https://www.googleapis.com/oauth2/v2/userinfo",
+      {
+        headers: { Authorization: `Bearer ${tokenData.access_token}` },
+      }
+    );
+    const profile = await profileRes.json();
+
+    const cleanEmail = (profile.email || "").trim().toLowerCase();
+    if (!cleanEmail) {
+      return res.redirect(`${frontendUrl}/login?error=google_email_missing`);
+    }
+
+    let user = await User.findOne({ email: cleanEmail });
     if (!user) {
-      return res.status(400).json({
-        message: 'Invalid or expired reset code.',
+      const randomPassword = crypto.randomBytes(24).toString("hex");
+      user = await User.create({
+        fullName: profile.name || cleanEmail.split("@")[0],
+        email: cleanEmail,
+        password: await bcrypt.hash(randomPassword, 10),
+        role: "Member",
       });
     }
 
-    user.password = await bcrypt.hash(String(newPassword), 10);
-    user.resetPasswordToken = '';
-    user.resetPasswordExpires = null;
-    await user.save();
-
-    return res.status(200).json({
-      message: 'Password updated successfully. You can now sign in.',
-    });
+    const appToken = signToken(user);
+    return res.redirect(
+      `${frontendUrl}/auth/callback?token=${encodeURIComponent(appToken)}`
+    );
   } catch (err) {
-    console.error('Reset password error:', err);
-    return res.status(503).json({
-      message: 'Unable to reset password right now. Please try again.',
-    });
+    next(err);
   }
 });
 
-module.exports = router;
+export default router;

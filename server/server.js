@@ -2,6 +2,7 @@ import express from "express";
 import mongoose from "mongoose";
 import cors from "cors";
 import dotenv from "dotenv";
+import authRoutes from "./routes/authRoutes.js";
 
 dotenv.config();
 
@@ -47,7 +48,6 @@ app.options("*", cors(corsOptions));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// Route ya kuangalia kama server ipo hewani
 app.get("/", (req, res) => {
   res.status(200).json({
     status: "ok",
@@ -56,14 +56,17 @@ app.get("/", (req, res) => {
   });
 });
 
+// Routes za authentication (/api/auth/register, /api/auth/login, /api/auth/forgot-password, /api/auth/google...)
+app.use("/api/auth", authRoutes);
 
+// 404 handler
 app.use((req, res) => {
   res.status(404).json({
     message: `Route not found: ${req.method} ${req.originalUrl}`,
   });
 });
 
-
+// Global error handler (inazuia "Unhandled error" crash)
 app.use((err, req, res, next) => {
   const statusCode = err.statusCode || err.status || 500;
   console.error("Server error:", err.message);
